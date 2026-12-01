@@ -42,6 +42,11 @@ public struct ChatLocalization: Hashable {
     public var allReactionsText: String
     /// Name shown for the current user in the reaction details sheet
     public var reactionsYouText: String
+    // isaCloud: texts of the reply card (accessibility label). Format strings: "%@" is the author, then the quoted text.
+    /// Label of the reply card when the quote has an author: format string with two `%@` placeholders, e.g. "Reply to %@: %@"
+    public var replyCardLabelFormat: String
+    /// Label of the reply card when the quote has no author: format string with one `%@` placeholder for the quoted text, e.g. "Quote: %@"
+    public var replyCardLabelNoAuthorFormat: String
 
     public init(
         inputPlaceholder: String,
@@ -71,7 +76,9 @@ public struct ChatLocalization: Hashable {
         reactionsTitleFormat: String = String(localized: "%d reactions"),
         reactionsTitleOneText: String = String(localized: "1 reaction"),
         allReactionsText: String = String(localized: "All"),
-        reactionsYouText: String = String(localized: "You")
+        reactionsYouText: String = String(localized: "You"),
+        replyCardLabelFormat: String = String(localized: "Reply to %@: %@"),
+        replyCardLabelNoAuthorFormat: String = String(localized: "Quote: %@")
     ) {
         self.inputPlaceholder = inputPlaceholder
         self.signatureText = signatureText
@@ -101,6 +108,8 @@ public struct ChatLocalization: Hashable {
         self.reactionsTitleOneText = reactionsTitleOneText
         self.allReactionsText = allReactionsText
         self.reactionsYouText = reactionsYouText
+        self.replyCardLabelFormat = replyCardLabelFormat
+        self.replyCardLabelNoAuthorFormat = replyCardLabelNoAuthorFormat
     }
 
    public static var defaultLocalization: ChatLocalization {
@@ -132,7 +141,9 @@ public struct ChatLocalization: Hashable {
             reactionsTitleFormat: String(localized: "%d reactions"),
             reactionsTitleOneText: String(localized: "1 reaction"),
             allReactionsText: String(localized: "All"),
-            reactionsYouText: String(localized: "You")
+            reactionsYouText: String(localized: "You"),
+            replyCardLabelFormat: String(localized: "Reply to %@: %@"),
+            replyCardLabelNoAuthorFormat: String(localized: "Quote: %@")
         )
     }
 }
