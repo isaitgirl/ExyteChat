@@ -21,6 +21,8 @@ struct MessageTextView: View {
     let params: MessageCustomizationParameters
     // isaCloud: a thumbnail drawn inside the first quote of the text, above the quoted lines (see Message.quotePreview). Nil by default.
     var quotePreview: UIImage? = nil
+    // isaCloud: the author of the first quote, when the quote text has no "Name:" of its own (see Message.quoteAuthor). Nil by default.
+    var quoteAuthor: String? = nil
     // isaCloud: the action of a tap on the first quote of the text (see MessageCustomizationParameters.quoteTapClosure). Nil by default: no tap gesture.
     var onQuoteTap: (() -> Void)? = nil
     // isaCloud: true when the first quote is not linked to the message it quotes: a small info icon is drawn at its top. False by default.
@@ -30,13 +32,42 @@ struct MessageTextView: View {
     @State private var showUnlinkedHint = false
 
     var previewLinks: [URL] {
-        Array(attributedText.urls.filter(params.shouldShowPreviewForLink).prefix(params.linkPreviewLimit))
+        // isaCloud: with a reply card, only the links of the reply count (a link inside the quote gets no preview)
+        let source = replyCard == nil ? attributedText : attributedText.textAfterLeadingQuote
+        return Array(source.urls.filter(params.shouldShowPreviewForLink).prefix(params.linkPreviewLimit))
+    }
+
+    /// isaCloud: the reply card of this text, when it is a reply: the app gives a tap action (so the quote is linked to the message
+    /// it quotes) and the text starts with a quote. Nil for every other text, which keeps the old drawing.
+    private var replyCard: (author: String?, text: AttributedString, rest: [TextNode])? {
+        guard onQuoteTap != nil, !quoteIsUnlinked, attributedText.containsQuote else {
+            return nil
+        }
+        let nodes = attributedText.textTree
+        guard let first = nodes.first, case .quote = first else {
+            return nil
+        }
+        let quote = attributedText.firstQuoteAuthorAndText
+        return (quote.author ?? quoteAuthor, quote.text, Array(nodes.dropFirst()))
     }
 
     var body: some View {
         if !attributedText.characters.isEmpty {
             VStack(alignment: .leading) {
-                if attributedText.containsQuote {
+                if let reply = replyCard {
+                    // isaCloud: a reply: its first quote is a card, and the text of the reply comes under it (see ReplyCardView)
+                    ReplyCardView(
+                        author: reply.author,
+                        text: reply.text,
+                        preview: quotePreview,
+                        userType: userType,
+                        font: params.font,
+                        onTap: onQuoteTap
+                    )
+                    if !reply.rest.isEmpty {
+                        nodesView(reply.rest)
+                    }
+                } else if attributedText.containsQuote {
                     // isaCloud: a text with quotes is drawn as a tree of text and quotes, nested quotes inside their quote
                     // (see AttributedString+Quote.swift)
                     nodesView(attributedText.textTree, preview: quotePreview, onFirstQuoteTap: onQuoteTap, firstQuoteIsUnlinked: quoteIsUnlinked)
@@ -54,6 +85,10 @@ struct MessageTextView: View {
                     }
                     .frame(minWidth: Self.minLinkPreviewWidth)
                 }
+            }
+            .applyIf(replyCard != nil) {
+                // isaCloud: the reply card has a minimum width, so a short reply still leaves room for it
+                $0.frame(minWidth: 200, alignment: .leading)
             }
             .font(Font(params.font as CTFont))
         }

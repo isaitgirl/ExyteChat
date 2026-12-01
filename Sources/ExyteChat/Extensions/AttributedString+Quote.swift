@@ -154,3 +154,69 @@ extension AttributedString {
         return result
     }
 }
+
+// MARK: - The reply card
+
+extension AttributedString {
+
+    /// isaCloud: the text after the leading quote blocks, that is, the reply itself when the text starts with a quote. Empty when the
+    /// text is only a quote. Used for the link previews of a reply, so that a link inside the quote gets no preview.
+    var textAfterLeadingQuote: AttributedString {
+        let blocks = textBlocks
+        var result = AttributedString()
+        if let start = blocks.firstIndex(where: { !$0.isQuote }) {
+            for block in blocks[start...] {
+                result.append(block.text)
+            }
+        }
+        return result
+    }
+
+    /// isaCloud: the first quote of the text as an author and a text, for the reply card. The quotes nested in it are flattened into
+    /// plain lines, in order. The author is what comes before the first ":" of the first line, when that ":" is followed by a space or is
+    /// the end of the line (the same rule as the Android app). Without such a ":" the author is nil and the whole first line is text.
+    /// Empty when the text does not start with a quote.
+    var firstQuoteAuthorAndText: (author: String?, text: AttributedString) {
+        guard let first = textTree.first, case .quote(let children) = first else {
+            return (nil, AttributedString())
+        }
+        let lines = TextNode.leafTexts(of: children)
+            .joined(separator: "\n")
+            .components(separatedBy: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let firstLine = lines.first else {
+            return (nil, AttributedString())
+        }
+
+        var author: String? = nil
+        var firstLineText = firstLine
+        if let colon = firstLine.firstIndex(of: ":") {
+            let afterColon = firstLine.index(after: colon)
+            if afterColon == firstLine.endIndex || firstLine[afterColon] == " " {
+                let name = firstLine[..<colon].trimmingCharacters(in: .whitespaces)
+                if !name.isEmpty {
+                    author = name
+                    firstLineText = String(firstLine[afterColon...]).trimmingCharacters(in: .whitespaces)
+                }
+            }
+        }
+
+        let text = ([firstLineText] + lines.dropFirst()).filter { !$0.isEmpty }.joined(separator: "\n")
+        return (author, AttributedString(text))
+    }
+}
+
+extension TextNode {
+
+    /// isaCloud: the text of the nodes as plain lines, the quotes nested in them flattened in order.
+    static func leafTexts(of nodes: [TextNode]) -> [String] {
+        nodes.flatMap { node -> [String] in
+            switch node {
+            case .text(let text):
+                return [String(text.characters)]
+            case .quote(let children):
+                return leafTexts(of: children)
+            }
+        }
+    }
+}

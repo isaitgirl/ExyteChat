@@ -72,6 +72,10 @@ open class Message: ObservableObject, Identifiable {
     // Nil for every message that does not set it, so other apps are not affected.
     @Published open var quotePreview: UIImage? = nil
 
+    // isaCloud: the author of the first quote of the text, shown on the reply card when the quote text itself has no "Name:" (see MessageTextView).
+    // Nil for every message that does not set it. Not part of == and hash, like quotePreview.
+    @Published open var quoteAuthor: String? = nil
+
     open var hasText: Bool {
         !attributedText.characters.isEmpty
     }
