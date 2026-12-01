@@ -31,9 +31,9 @@ struct MessageTextView: View {
     var unlinkedQuoteHint: String? = nil
     @State private var showUnlinkedHint = false
 
-    var previewLinks: [URL] {
-        // isaCloud: with a reply card, only the links of the reply count (a link inside the quote gets no preview)
-        let source = replyCard == nil ? attributedText : attributedText.textAfterLeadingQuote
+    /// the links that get a preview: with a reply card, only the links of the reply count (a link inside the quote gets no preview)
+    private func previewLinks(inReply reply: Bool) -> [URL] {
+        let source = reply ? attributedText.textAfterLeadingQuote : attributedText
         return Array(source.urls.filter(params.shouldShowPreviewForLink).prefix(params.linkPreviewLimit))
     }
 
@@ -51,44 +51,55 @@ struct MessageTextView: View {
         return (quote.author ?? quoteAuthor, quote.text, Array(nodes.dropFirst()))
     }
 
+    private func linkPreviewsView(_ urls: [URL]) -> some View {
+        VStack(alignment: userType == .current ? .trailing : .leading) {
+            // We use .enumerated(), and \.offset as the id, so that a message with duplicate links will show a preview for each.
+            ForEach(Array(urls.enumerated()), id: \.offset) { _, url in
+                LinkPreviewView(url: url)
+            }
+        }
+        .frame(minWidth: Self.minLinkPreviewWidth)
+    }
+
     var body: some View {
         if !attributedText.characters.isEmpty {
-            VStack(alignment: .leading) {
-                if let reply = replyCard {
-                    // isaCloud: a reply: its first quote is a card, and the text of the reply comes under it (see ReplyCardView)
-                    ReplyCardView(
-                        author: reply.author,
-                        text: reply.text,
-                        preview: quotePreview,
-                        userType: userType,
-                        font: params.font,
-                        onTap: onQuoteTap
-                    )
-                    if !reply.rest.isEmpty {
-                        nodesView(reply.rest)
-                    }
-                } else if attributedText.containsQuote {
-                    // isaCloud: a text with quotes is drawn as a tree of text and quotes, nested quotes inside their quote
-                    // (see AttributedString+Quote.swift)
-                    nodesView(attributedText.textTree, preview: quotePreview, onFirstQuoteTap: onQuoteTap, firstQuoteIsUnlinked: quoteIsUnlinked)
-                } else {
-                    Text(attributedText)
-                        .foregroundStyle(theme.colors.messageText(userType))
-                }
-
-                if !previewLinks.isEmpty {
-                    VStack(alignment: userType == .current ? .trailing : .leading) {
-                        // We use .enumerated(), and \.offset as the id, so that a message with duplicate links will show a preview for each.
-                        ForEach(Array(previewLinks.enumerated()), id: \.offset) { _, url in
-                            LinkPreviewView(url: url)
+            let reply = replyCard
+            let urls = previewLinks(inReply: reply != nil)
+            Group {
+                if let reply {
+                    // isaCloud: a reply: its first quote is a card, the text of the reply comes under it, then the link previews
+                    ReplyStackLayout {
+                        ReplyCardView(
+                            author: reply.author,
+                            text: reply.text,
+                            preview: quotePreview,
+                            userType: userType,
+                            font: params.font,
+                            onTap: onQuoteTap
+                        )
+                        if !reply.rest.isEmpty {
+                            nodesView(reply.rest)
+                        }
+                        if !urls.isEmpty {
+                            linkPreviewsView(urls)
                         }
                     }
-                    .frame(minWidth: Self.minLinkPreviewWidth)
+                } else {
+                    VStack(alignment: .leading) {
+                        if attributedText.containsQuote {
+                            // isaCloud: a text with quotes is drawn as a tree of text and quotes, nested quotes inside their quote
+                            // (see AttributedString+Quote.swift)
+                            nodesView(attributedText.textTree, preview: quotePreview, onFirstQuoteTap: onQuoteTap, firstQuoteIsUnlinked: quoteIsUnlinked)
+                        } else {
+                            Text(attributedText)
+                                .foregroundStyle(theme.colors.messageText(userType))
+                        }
+
+                        if !urls.isEmpty {
+                            linkPreviewsView(urls)
+                        }
+                    }
                 }
-            }
-            .applyIf(replyCard != nil) {
-                // isaCloud: the reply card has a minimum width, so a short reply still leaves room for it
-                $0.frame(minWidth: 200, alignment: .leading)
             }
             .font(Font(params.font as CTFont))
         }
