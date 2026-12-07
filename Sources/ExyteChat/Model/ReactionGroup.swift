@@ -45,4 +45,13 @@ struct ReactionGroup: Identifiable, Hashable {
                 lhs.latest != rhs.latest ? lhs.latest > rhs.latest : lhs.emoji < rhs.emoji
             }
     }
+
+    /// isaCloud: the order of the emoji chips in the reaction details sheet. The most used emoji comes first, then the
+    /// newest one, then the emoji itself. The bubbles keep the order of `groups(of:)`.
+    static func sheetOrder(of reactions: [Reaction]) -> [ReactionGroup] {
+        groups(of: reactions).sorted { lhs, rhs in
+            if lhs.count != rhs.count { return lhs.count > rhs.count }
+            return lhs.latest != rhs.latest ? lhs.latest > rhs.latest : lhs.emoji < rhs.emoji
+        }
+    }
 }

@@ -42,6 +42,8 @@ public struct ChatLocalization: Hashable {
     public var allReactionsText: String
     /// Name shown for the current user in the reaction details sheet
     public var reactionsYouText: String
+    /// Accessibility label of the "+" that opens the emoji keyboard in the reaction details sheet
+    public var addReactionText: String
     // isaCloud: texts of the reply card (accessibility label). Format strings: "%@" is the author, then the quoted text.
     /// Label of the reply card when the quote has an author: format string with two `%@` placeholders, e.g. "Reply to %@: %@"
     public var replyCardLabelFormat: String
@@ -77,6 +79,7 @@ public struct ChatLocalization: Hashable {
         reactionsTitleOneText: String = String(localized: "1 reaction"),
         allReactionsText: String = String(localized: "All"),
         reactionsYouText: String = String(localized: "You"),
+        addReactionText: String = String(localized: "Add reaction"),
         replyCardLabelFormat: String = String(localized: "Reply to %@: %@"),
         replyCardLabelNoAuthorFormat: String = String(localized: "Quote: %@")
     ) {
@@ -108,6 +111,7 @@ public struct ChatLocalization: Hashable {
         self.reactionsTitleOneText = reactionsTitleOneText
         self.allReactionsText = allReactionsText
         self.reactionsYouText = reactionsYouText
+        self.addReactionText = addReactionText
         self.replyCardLabelFormat = replyCardLabelFormat
         self.replyCardLabelNoAuthorFormat = replyCardLabelNoAuthorFormat
     }
@@ -142,6 +146,7 @@ public struct ChatLocalization: Hashable {
             reactionsTitleOneText: String(localized: "1 reaction"),
             allReactionsText: String(localized: "All"),
             reactionsYouText: String(localized: "You"),
+            addReactionText: String(localized: "Add reaction"),
             replyCardLabelFormat: String(localized: "Reply to %@: %@"),
             replyCardLabelNoAuthorFormat: String(localized: "Quote: %@")
         )
