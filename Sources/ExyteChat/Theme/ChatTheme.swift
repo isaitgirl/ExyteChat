@@ -74,7 +74,8 @@ public struct ChatTheme: Sendable {
                 mainTint: accentColor,
                 messageMyBG: accentColor,
                 messageMyTimeText: Color.white.opacity(0.5),
-                sendButtonBackground: accentColor
+                sendButtonBackground: accentColor,
+                reactionAddButtonBG: accentColor
             ),
             images: images
         )
@@ -94,7 +95,8 @@ public struct ChatTheme: Sendable {
                 messageFriendBG: friendMessageColor,
                 inputBG: friendMessageColor,
                 menuBG: backgroundColor,
-                sendButtonBackground: accentColor
+                sendButtonBackground: accentColor,
+                reactionAddButtonBG: accentColor
             )
         )
     }
@@ -134,6 +136,8 @@ public struct ChatTheme: Sendable {
 
         public var sendButtonBackground: Color
         public var recordDot: Color
+        /// isaCloud: the "+" that opens the emoji keyboard in the reaction details sheet, and the border of the reactions of the current user
+        public var reactionAddButtonBG: Color
 
         public init(
             mainBG: Color = Color("mainBG", bundle: .current),
@@ -161,7 +165,8 @@ public struct ChatTheme: Sendable {
             statusError: Color = Color("statusError", bundle: .current),
             statusGray: Color = Color("statusGray", bundle: .current),
             sendButtonBackground: Color = Color("messageMyBG", bundle: .current),
-            recordDot: Color = Color("menuTextDelete", bundle: .current)
+            recordDot: Color = Color("menuTextDelete", bundle: .current),
+            reactionAddButtonBG: Color = Color("messageMyBG", bundle: .current)
         ) {
             self.mainBG = mainBG
             self.mainTint = mainTint
@@ -189,6 +194,7 @@ public struct ChatTheme: Sendable {
             self.statusGray = statusGray
             self.sendButtonBackground = sendButtonBackground
             self.recordDot = recordDot
+            self.reactionAddButtonBG = reactionAddButtonBG
         }
         
         public init(copy: Colors, mainBG: Color) {
@@ -218,6 +224,7 @@ public struct ChatTheme: Sendable {
             self.statusGray = copy.statusGray
             self.sendButtonBackground = copy.sendButtonBackground
             self.recordDot = copy.recordDot
+            self.reactionAddButtonBG = copy.reactionAddButtonBG
         }
     }
 

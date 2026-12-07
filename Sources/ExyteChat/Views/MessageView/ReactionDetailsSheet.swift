@@ -18,8 +18,9 @@ private final class ObservedMessage: ObservableObject {
     }
 }
 
-/// A sheet that lists who reacted to a message and with which emojis, one line per person, and lets the current user
-/// add or remove their own reactions. Shown when the reactions of a message are tapped.
+/// A sheet that lists who reacted to a message, in the format of WhatsApp: a strip on top with a "+" (to pick any emoji)
+/// and one chip per emoji with its count, then one line per person. Tapping a chip reacts with its emoji, and the
+/// current user takes back their own reactions. Shown when the reactions of a message are tapped.
 struct ReactionDetailsSheet: View {
 
     @Environment(\.chatTheme) private var theme
@@ -28,9 +29,9 @@ struct ReactionDetailsSheet: View {
     let message: Message?
     let localization: ChatLocalization
 
-    /// the current user, for the avatar of their line while they have not reacted
+    /// the current user, for the avatar of their line once they have reacted
     var currentUser: User? = nil
-    /// whether the current user can react to this message; the strip of emojis to react with is hidden otherwise
+    /// whether the current user can react to this message; the "+" and the actions of the chips are hidden otherwise
     var canReact: Bool = false
     /// adds or removes the reaction of the current user with this emoji
     var onReact: (String) -> Void = { _ in }
@@ -40,18 +41,18 @@ struct ReactionDetailsSheet: View {
 
     @StateObject private var observedMessage = ObservedMessage()
 
-    /// the emoji the list is filtered by, nil for all of them
-    @State private var selectedEmoji: String?
-
     private let avatarSize: CGFloat = 40
     private let nameWidth: CGFloat = 92
+    /// the height of the "+" and of the emoji chips, so they line up
+    private let chipHeight: CGFloat = 34
 
     private var reactions: [Reaction] {
         message?.reactions ?? []
     }
 
+    /// one chip per emoji, in the order of the sheet
     private var groups: [ReactionGroup] {
-        ReactionGroup.groups(of: reactions)
+        ReactionGroup.sheetOrder(of: reactions)
     }
 
     private var totalCount: Int {
@@ -63,15 +64,14 @@ struct ReactionDetailsSheet: View {
         PersonReactions.people(of: reactions)
     }
 
-    /// the lines of the list: all the people, or only the ones who used the selected emoji
-    private var visiblePeople: [PersonReactions] {
-        guard let selectedEmoji else { return people }
-        return people.filter { $0.emojis.contains(selectedEmoji) }
-    }
-
     /// the reactions of the current user, nil while they have not reacted
     private var myPerson: PersonReactions? {
         people.first { $0.user.isCurrentUser }
+    }
+
+    /// the others, in alphabetical order
+    private var otherPeople: [PersonReactions] {
+        people.filter { !$0.user.isCurrentUser }
     }
 
     private var title: String {
@@ -87,15 +87,17 @@ struct ReactionDetailsSheet: View {
                 .padding(.top, 24)
                 .padding(.bottom, 12)
 
-            if groups.count > 1 {
-                filterChips
+            if canReact || !groups.isEmpty {
+                reactionStrip
                     .padding(.bottom, 8)
             }
 
             List {
-                // the line of the current user is always the first one, even when they have not reacted
-                myRow
-                ForEach(visiblePeople.filter { !$0.user.isCurrentUser }) { person in
+                // the line of the current user is the first one, and it only exists once they have reacted
+                if let myPerson {
+                    myRow(myPerson)
+                }
+                ForEach(otherPeople) { person in
                     row(for: person)
                 }
             }
@@ -108,40 +110,70 @@ struct ReactionDetailsSheet: View {
         .presentationDragIndicator(.visible)
         .onAppear { observedMessage.observe(message) }
         .onChange(of: message?.id) { _, _ in observedMessage.observe(message) }
-        // the selected emoji can disappear while the sheet is open (somebody removed the reaction)
-        .onChange(of: groups.map(\.emoji)) { _, emojis in
-            if let selectedEmoji, !emojis.contains(selectedEmoji) {
-                self.selectedEmoji = nil
-            }
-        }
     }
 
-    // MARK: - filter
+    // MARK: - strip
 
-    private var filterChips: some View {
+    /// The strip on top: the "+" first (only where the user can react), then one chip per emoji. It scrolls sideways.
+    private var reactionStrip: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                chip(text: "\(localization.allReactionsText) \(totalCount)", isSelected: selectedEmoji == nil) {
-                    selectedEmoji = nil
+                if canReact {
+                    addButton
                 }
                 ForEach(groups) { group in
-                    chip(text: "\(group.emoji) \(group.count)", isSelected: selectedEmoji == group.emoji) {
-                        selectedEmoji = group.emoji
-                    }
+                    reactionChip(group)
                 }
             }
             .padding(.horizontal, 16)
+            // the "+" is the only thing that opens the emoji keyboard, so the field that brings it up stays here
+            .background(EmojiKeyboardField(isActive: $pickingEmoji) { emoji in
+                onReact(emoji)
+            })
         }
         .scrollIndicators(.hidden)
     }
 
-    private func chip(text: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Toggle(isOn: Binding(get: { isSelected }, set: { _ in action() })) {
-            Text(text)
+    /// A filled circle with a white "+": opens the emoji keyboard to pick any emoji.
+    private var addButton: some View {
+        Button {
+            pickingEmoji = true
+        } label: {
+            Image(systemName: "plus")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: chipHeight, height: chipHeight)
+                .background(Circle().fill(theme.colors.reactionAddButtonBG))
         }
-        .toggleStyle(.button)
-        .buttonBorderShape(.capsule)
-        .tint(theme.colors.messageMyBG)
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(localization.addReactionText))
+    }
+
+    /// The chip of an emoji with its count. Reacting with it adds the reaction of the current user, or takes it back
+    /// when it is theirs already. The chip of a reaction of the current user is highlighted.
+    @ViewBuilder
+    private func reactionChip(_ group: ReactionGroup) -> some View {
+        if canReact {
+            Button {
+                onReact(group.emoji)
+            } label: {
+                chipLabel(group)
+            }
+            .buttonStyle(.plain)
+        } else {
+            chipLabel(group)
+        }
+    }
+
+    private func chipLabel(_ group: ReactionGroup) -> some View {
+        let mine = group.containsCurrentUser
+        return Text("\(group.emoji) \(group.count)")
+            .font(.body)
+            .foregroundStyle(theme.colors.mainText)
+            .padding(.horizontal, 12)
+            .frame(height: chipHeight)
+            .background(Capsule().fill(mine ? theme.colors.reactionAddButtonBG.opacity(0.2) : theme.colors.mainText.opacity(0.08)))
+            .overlay(Capsule().stroke(theme.colors.reactionAddButtonBG, lineWidth: mine ? 1 : 0))
     }
 
     // MARK: - list
@@ -165,9 +197,9 @@ struct ReactionDetailsSheet: View {
         .accessibilityLabel(Text("\(name(of: person.user)): \(person.emojis.joined(separator: ", "))"))
     }
 
-    /// The line of the current user, always the first one: a "+" opens the system emoji keyboard to add a reaction,
-    /// and each emoji they already gave is a button that takes it back.
-    private var myRow: some View {
+    /// The line of the current user: their avatar and their emojis, like the other lines. Their reactions are taken
+    /// back by the chips of the strip on top, not here.
+    private func myRow(_ mine: PersonReactions) -> some View {
         HStack(alignment: .top, spacing: 10) {
             if let currentUser {
                 avatar(for: currentUser)
@@ -179,69 +211,23 @@ struct ReactionDetailsSheet: View {
                 .lineLimit(1)
                 .frame(width: nameWidth, alignment: .leading)
                 .frame(minHeight: avatarSize)
-            emojiFlow(myPerson?.emojis ?? [], tappable: canReact)
+            emojiFlow(mine.emojis)
         }
         .listRowBackground(Color.clear)
-        .background(EmojiKeyboardField(isActive: $pickingEmoji) { emoji in
-            onReact(emoji)
-        })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(localization.reactionsYouText): \(mine.emojis.joined(separator: ", "))"))
     }
 
-    /// The emojis of a person: on the right when they fit, in a strip that scrolls sideways when they do not.
-    private func emojiFlow(_ emojis: [String], tappable: Bool = false) -> some View {
+    /// The emojis of a person: on the right when they fit, breaking the line when they do not.
+    private func emojiFlow(_ emojis: [String]) -> some View {
         FlowLayout(spacing: 6) {
-            emojiRow(emojis, tappable: tappable)
+            ForEach(Array(emojis.enumerated()), id: \.offset) { _, emoji in
+                Text(emoji)
+                    .font(.title2)
+                    .padding(4)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
-    }
-
-    private var plusButton: some View {
-        Button {
-            pickingEmoji = true
-        } label: {
-            Image(systemName: "plus")
-                .font(.body.weight(.semibold))
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
-        .tint(theme.colors.messageMyBG)
-    }
-
-    /// - Parameter tappable: the emojis are buttons that take the reaction back (the line of the current user)
-    private func emojiRow(_ emojis: [String], tappable: Bool) -> some View {
-        Group {
-            if tappable {
-                plusButton
-            }
-            ForEach(Array(emojis.enumerated()), id: \.offset) { _, emoji in
-                // while filtering, the emoji that was picked stands out in every line
-                let highlighted = emoji == selectedEmoji
-                if tappable {
-                    let button = Button {
-                        onReact(emoji)
-                    } label: {
-                        Text(emoji)
-                            .font(.title3)
-                    }
-                    if highlighted {
-                        button.buttonStyle(.borderedProminent)
-                            .buttonBorderShape(.circle)
-                            .tint(theme.colors.messageMyBG)
-                            .accessibilityLabel(Text(emoji))
-                    } else {
-                        button.buttonStyle(.bordered)
-                            .buttonBorderShape(.circle)
-                            .tint(theme.colors.messageMyBG)
-                            .accessibilityLabel(Text(emoji))
-                    }
-                } else {
-                    Text(emoji)
-                        .font(.title2)
-                        .padding(4)
-                        .background(Circle().fill(highlighted ? theme.colors.messageMyBG.opacity(0.25) : Color.clear))
-                }
-            }
-        }
     }
 
     @ViewBuilder
@@ -262,7 +248,7 @@ struct ReactionDetailsSheet: View {
 }
 
 #if swift(>=6.0)
-    #Preview("One line per person, react from the sheet") {
+    #Preview("Strip with the emojis and the people, the current user reacted") {
         let john = User(id: "john", name: "John", avatarURL: nil, isCurrentUser: true)
         let stan = User(id: "stan", name: "Stan", avatarURL: nil, isCurrentUser: false)
         let sally = User(id: "sally", name: "Sally", avatarURL: nil, isCurrentUser: false)

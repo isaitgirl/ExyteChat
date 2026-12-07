@@ -102,6 +102,42 @@ struct ReactionGroupTests {
 
         #expect(groups[0].representative.user.id == "sally")
     }
+
+    @Test func sheetOrderPutsTheMostUsedEmojiFirst() {
+        let groups = ReactionGroup.sheetOrder(of: [
+            reaction(stan, "🔥", secondsAgo: 100),
+            reaction(sally, "🥳", secondsAgo: 50),
+            reaction(me, "🥳", secondsAgo: 60),
+            reaction(stan, "🥳", secondsAgo: 70),
+        ])
+
+        // 🥳 has three reactions, 🔥 one, although 🔥 is not older than 🥳
+        #expect(groups.map(\.emoji) == ["🥳", "🔥"])
+        #expect(groups.map(\.count) == [3, 1])
+    }
+
+    @Test func sheetOrderBreaksTiesByTheNewestReaction() {
+        let groups = ReactionGroup.sheetOrder(of: [
+            reaction(me, "🔥", secondsAgo: 100),
+            reaction(sally, "🥳", secondsAgo: 10),
+        ])
+
+        #expect(groups.map(\.emoji) == ["🥳", "🔥"])
+    }
+
+    @Test func sheetOrderBreaksTotalTiesByEmoji() {
+        let reactions = [
+            reaction(me, "🧠", secondsAgo: 5),
+            reaction(sally, "🔥", secondsAgo: 5),
+            reaction(stan, "🥳", secondsAgo: 5),
+        ]
+
+        let first = ReactionGroup.sheetOrder(of: reactions).map(\.emoji)
+        let second = ReactionGroup.sheetOrder(of: reactions.reversed()).map(\.emoji)
+
+        #expect(first == second)
+        #expect(first == first.sorted(), "same count and same time: by emoji")
+    }
 }
 
 struct PersonReactionsTests {
