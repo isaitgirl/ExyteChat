@@ -49,6 +49,9 @@ public struct ChatLocalization: Hashable {
     public var replyCardLabelFormat: String
     /// Label of the reply card when the quote has no author: format string with one `%@` placeholder for the quoted text, e.g. "Quote: %@"
     public var replyCardLabelNoAuthorFormat: String
+    // isaCloud: accessibility label of the button that changes the playback speed of an audio message (1x, 1.5x, 2x)
+    /// Label of the playback speed button of an audio message, e.g. "Playback speed"
+    public var playbackSpeedText: String
 
     public init(
         inputPlaceholder: String,
@@ -81,7 +84,8 @@ public struct ChatLocalization: Hashable {
         reactionsYouText: String = String(localized: "You"),
         addReactionText: String = String(localized: "Add reaction"),
         replyCardLabelFormat: String = String(localized: "Reply to %@: %@"),
-        replyCardLabelNoAuthorFormat: String = String(localized: "Quote: %@")
+        replyCardLabelNoAuthorFormat: String = String(localized: "Quote: %@"),
+        playbackSpeedText: String = String(localized: "Playback speed")
     ) {
         self.inputPlaceholder = inputPlaceholder
         self.signatureText = signatureText
@@ -114,6 +118,7 @@ public struct ChatLocalization: Hashable {
         self.addReactionText = addReactionText
         self.replyCardLabelFormat = replyCardLabelFormat
         self.replyCardLabelNoAuthorFormat = replyCardLabelNoAuthorFormat
+        self.playbackSpeedText = playbackSpeedText
     }
 
    public static var defaultLocalization: ChatLocalization {
@@ -148,7 +153,8 @@ public struct ChatLocalization: Hashable {
             reactionsYouText: String(localized: "You"),
             addReactionText: String(localized: "Add reaction"),
             replyCardLabelFormat: String(localized: "Reply to %@: %@"),
-            replyCardLabelNoAuthorFormat: String(localized: "Quote: %@")
+            replyCardLabelNoAuthorFormat: String(localized: "Quote: %@"),
+            playbackSpeedText: String(localized: "Playback speed")
         )
     }
 }

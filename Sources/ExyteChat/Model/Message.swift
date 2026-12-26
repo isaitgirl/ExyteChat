@@ -76,6 +76,10 @@ open class Message: ObservableObject, Identifiable {
     // Nil for every message that does not set it. Not part of == and hash, like quotePreview.
     @Published open var quoteAuthor: String? = nil
 
+    // isaCloud: the transcription of an audio message, drawn under its player (see MessageView). Nil for every message that does not set it.
+    // Not part of == and hash, like quotePreview: the app redraws the message with triggerRedraw.
+    @Published open var audioTranscription: AudioTranscription? = nil
+
     open var hasText: Bool {
         !attributedText.characters.isEmpty
     }
@@ -236,6 +240,23 @@ public struct Recording: Codable, Hashable, Sendable {
         self.url = url
         self.mimeType = mimeType
         self.size = size
+    }
+}
+
+// isaCloud: the transcription shown under the player of an audio message.
+// label: a small caption above the text (nil: none). text: the full text, never cut (nil: no text yet).
+// isTranscript: draws the text in italic. actionTitle: the title of the button in the footer (nil: no button).
+public struct AudioTranscription: Hashable, Sendable {
+    public var label: String?
+    public var text: String?
+    public var isTranscript: Bool
+    public var actionTitle: String?
+
+    public init(label: String? = nil, text: String? = nil, isTranscript: Bool = false, actionTitle: String? = nil) {
+        self.label = label
+        self.text = text
+        self.isTranscript = isTranscript
+        self.actionTitle = actionTitle
     }
 }
 

@@ -93,6 +93,9 @@ struct MessageCustomizationParameters {
     var quoteIsLinkedClosure: ((Message) -> Bool)?
     // isaCloud: the text of the small balloon a tap on an unlinked quote shows over it (see onQuoteTap in PublicAPI). Nil: the tap calls the action instead.
     var quoteUnlinkedHint: String?
+
+    // isaCloud: called with the message when its transcription button is tapped (see onAudioTranscriptionAction in PublicAPI). Nil: no button.
+    var audioTranscriptionActionClosure: ((Message) -> Void)?
 }
 
 struct InputViewCustomizationParameters {

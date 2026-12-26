@@ -247,9 +247,14 @@ struct MessageView: View {
                 if let recording = message.recording {
                     VStack(alignment: .trailing, spacing: 8) {
                         recordingView(recording)
-                        messageTimeView()
-                            .padding(.trailing, 12)
-                            .padding(.bottom, 8)
+                            // isaCloud: the footer with the button widens the bubble, and the player stays on the left of it
+                            .applyIf(message.audioTranscription != nil) { $0.frame(maxWidth: .infinity, alignment: .leading) }
+                        // isaCloud: the transcription goes under the player, and its button shares the footer with the time.
+                        // Without a transcription the footer is the same as before.
+                        if let transcription = message.audioTranscription {
+                            audioTranscriptionView(transcription)
+                        }
+                        audioFooterView(message.audioTranscription)
                     }
                 }
 
@@ -562,6 +567,73 @@ struct MessageView: View {
         )
         .padding(.horizontal, MessageView.horizontalTextPadding)
         .padding(.top, 8)
+    }
+
+    // isaCloud: the label (small, faded) and the full text of an audio transcription; the text is never cut
+    @ViewBuilder
+    func audioTranscriptionView(_ transcription: AudioTranscription) -> some View {
+        if transcription.label != nil || transcription.text != nil {
+            VStack(alignment: .leading, spacing: 2) {
+                if let label = transcription.label {
+                    Text(label)
+                        .font(.caption)
+                        .foregroundColor(theme.colors.messageText(message.user.type).opacity(0.7))
+                        // the label is read with the text, as "label: text"
+                        .accessibilityHidden(transcription.text != nil)
+                }
+                if let text = transcription.text {
+                    Text(text)
+                        .font(Font(params.font))
+                        .foregroundColor(theme.colors.messageText(message.user.type))
+                        .applyIf(transcription.isTranscript) { $0.italic() }
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(transcription.label.map { "\($0): \(text)" } ?? text)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+        }
+    }
+
+    // isaCloud: the footer of an audio bubble: the transcription button on the left and the time on the right.
+    // Without a button (no transcription, no title or no action) it is the time alone, as before.
+    @ViewBuilder
+    func audioFooterView(_ transcription: AudioTranscription?) -> some View {
+        if let title = transcription?.actionTitle, params.audioTranscriptionActionClosure != nil {
+            HStack(alignment: .center, spacing: 8) {
+                audioTranscriptionButton(title)
+                Spacer(minLength: 8)
+                messageTimeView()
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+        } else {
+            messageTimeView()
+                .padding(.trailing, 12)
+                .padding(.bottom, 8)
+        }
+    }
+
+    // isaCloud: the button of the transcription, as discreet as the time beside it (same font size). Its tap area is 44 pt high (the padding is taken back, so the bubble does not grow).
+    // A tap does nothing while the message menu is open, as the taps of the attachments do (see ChatViewModel).
+    func audioTranscriptionButton(_ title: String) -> some View {
+        Button {
+            guard viewModel.messageMenuRow == nil else { return }
+            params.audioTranscriptionActionClosure?(message)
+        } label: {
+            Text(title)
+                .font(Font(params.timeFont))
+                .fontWeight(.medium)
+                .foregroundColor(theme.colors.messageText(message.user.type))
+                .padding(.vertical, 16)
+                .padding(.horizontal, 12)
+                .contentShape(Rectangle())
+                .padding(.vertical, -16)
+                .padding(.horizontal, -12)
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder

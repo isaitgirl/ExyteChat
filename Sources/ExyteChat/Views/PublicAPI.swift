@@ -313,6 +313,14 @@ public extension ChatView {
         return view
     }
 
+    /// isaCloud: a tap on the action button of the transcription of an audio message (see Message.audioTranscription) calls `action` with that message.
+    /// - Default is nil: no action, and the button does not show
+    func onAudioTranscriptionAction(_ action: @escaping (Message) -> Void) -> ChatView {
+        var view = self
+        view.messageCustomizationParameters.audioTranscriptionActionClosure = action
+        return view
+    }
+
     // MARK: - Built-in message view
 
     func showMessageTimeView(_ show: Bool) -> ChatView {

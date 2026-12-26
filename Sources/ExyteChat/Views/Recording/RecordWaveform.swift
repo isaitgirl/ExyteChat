@@ -10,6 +10,7 @@ import SwiftUI
 struct RecordWaveformWithButtons: View {
 
     @Environment(\.chatTheme) private var theme
+    @Environment(\.chatLocalization) private var localization
 
     @ObservedObject var recordPlayer: RecordingPlayer
 
@@ -28,9 +29,20 @@ struct RecordWaveformWithButtons: View {
         recordPlayer.playing && recordPlayer.currentURL == recording.url
     }
 
+    // isaCloud: the audio was started and is paused or playing (it keeps its place while paused)
+    var isStarted: Bool {
+        guard recording.url != nil, recordPlayer.currentURL == recording.url else { return false }
+        return recordPlayer.playing || recordPlayer.progress > 0
+    }
+
     var duration: Int {
-        let secondsLeft = isPlaying ? recordPlayer.secondsLeft : 0
+        let secondsLeft = isStarted ? recordPlayer.secondsLeft : 0
         return max(Int((secondsLeft != 0 ? secondsLeft : recording.duration) - 0.5), 0)
+    }
+
+    // isaCloud: "1x", "1.5x" or "2x", with the decimal separator of the language
+    var speedText: String {
+        "\(recordPlayer.speed.formatted(.number.precision(.fractionLength(0...1))))x"
     }
 
     // isaCloud: the time, followed by the file size when it is known
@@ -63,17 +75,47 @@ struct RecordWaveformWithButtons: View {
             }
             
             VStack(alignment: .leading, spacing: 5) {
-                RecordWaveformPlaying(samples: recording.waveformSamples, progress: isPlaying ? recordPlayer.progress : 0, color: colorWaveform, addExtraDots: false) { progress in
+                RecordWaveformPlaying(samples: recording.waveformSamples, progress: isStarted ? recordPlayer.progress : 0, color: colorWaveform, addExtraDots: false) { progress in
                     Task {
                         await recordPlayer.seek(with: recording, to: progress)
                     }
                 }
-                Text(durationAndSizeText)
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundColor(colorWaveform)
+                HStack(spacing: 8) {
+                    Text(durationAndSizeText)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundColor(colorWaveform)
+                    if isStarted {
+                        speedButton
+                    }
+                }
             }
         }
+    }
+
+    // isaCloud: the pill with the speed. Its background does not change the height of the balloon (the padding is
+    // taken back; the width is kept, so it does not cover the time), and the touch area is bigger than the pill (6 pt up, 16 pt down, 8 pt on the sides).
+    private var speedButton: some View {
+        Text(verbatim: speedText)
+            .font(.caption2)
+            .monospacedDigit()
+            .fixedSize()
+            .foregroundColor(colorWaveform)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(colorWaveform.opacity(0.2)))
+            .padding(EdgeInsets(top: 6, leading: 8, bottom: 16, trailing: 8))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                Task {
+                    await recordPlayer.cycleSpeed()
+                }
+            }
+            .padding(EdgeInsets(top: -8, leading: -8, bottom: -18, trailing: -8))
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(localization.playbackSpeedText)
+            .accessibilityValue(speedText)
     }
 }
 
