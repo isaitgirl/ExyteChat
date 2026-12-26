@@ -12,15 +12,6 @@ import AVFoundation
 // one at a time: a player that starts pauses all the others (chatAudioIsPlaying)
 @Suite(.serialized) struct AudioSpeedTests {
 
-    private func makeDefaults() -> (defaults: UserDefaults, suite: String) {
-        let suite = "AudioSpeedTests-\(UUID().uuidString)"
-        return (UserDefaults(suiteName: suite)!, suite)
-    }
-
-    private func storedSpeed(_ defaults: UserDefaults) -> Double? {
-        defaults.object(forKey: RecordingPlayer.speedDefaultsKey) as? Double
-    }
-
     // the speed is published to the main actor by a Task: poll it for a short time
     private func publishedSpeed(_ player: RecordingPlayer, until expected: Double) async -> Double {
         for _ in 0..<50 {
@@ -67,67 +58,56 @@ import AVFoundation
         #expect(RecordingPlayer.nextSpeed(after: 0) == 1)
     }
 
-    @Test func defaultSpeedIsNormal() async {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let player = RecordingPlayer(remembersSpeed: true, defaults: defaults)
-        #expect(await publishedSpeed(player, until: 1) == 1)
+    @Test func aNewPlayerIsNormalAndHasNoAudioToChange() async {
+        let player = RecordingPlayer()
+        await player.cycleSpeed()
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        #expect(await MainActor.run { player.speed } == 1)
     }
 
-    @Test func rememberedSpeedIsReadByANewPlayer() async {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(2.0, forKey: RecordingPlayer.speedDefaultsKey)
-        let player = RecordingPlayer(remembersSpeed: true, defaults: defaults)
+    // each audio has its own speed: the choice does not reach the others, and it is still there on the way back
+    @Test func theSpeedBelongsToOneAudio() async throws {
+        let first = try makeWav(seconds: 4), second = try makeWav(seconds: 4)
+        defer { [first, second].forEach { try? FileManager.default.removeItem(at: $0) } }
+        let player = RecordingPlayer()
+        await player.togglePlay(Recording(duration: 4, url: first))
+        await player.cycleSpeed()
+        await player.cycleSpeed()
+        #expect(await player.currentRate == 2)
         #expect(await publishedSpeed(player, until: 2) == 2)
-    }
 
-    @Test func invalidRememberedSpeedIsNormal() async {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-        // 3 is not a speed of the button and "abc" is not a number: both act as 1x, so the next one is 1.5x
-        defaults.set(3.0, forKey: RecordingPlayer.speedDefaultsKey)
-        let numberPlayer = RecordingPlayer(remembersSpeed: true, defaults: defaults)
-        await numberPlayer.cycleSpeed()
-        #expect(storedSpeed(defaults) == 1.5)
-
-        defaults.set("abc", forKey: RecordingPlayer.speedDefaultsKey)
-        let textPlayer = RecordingPlayer(remembersSpeed: true, defaults: defaults)
-        await textPlayer.cycleSpeed()
-        #expect(storedSpeed(defaults) == 1.5)
-    }
-
-    @Test func playerWithoutTheOptionNeitherReadsNorWritesTheSpeed() async {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(2.0, forKey: RecordingPlayer.speedDefaultsKey)
-        let player = RecordingPlayer(defaults: defaults)
-        // the stored 2x is not read: the first change goes from 1x to 1.5x
-        await player.cycleSpeed()
-        #expect(await publishedSpeed(player, until: 1.5) == 1.5)
-        // and the stored value is not written
-        #expect(storedSpeed(defaults) == 2)
-    }
-
-    @Test func threeCyclesGoBackToNormal() async {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let player = RecordingPlayer(remembersSpeed: true, defaults: defaults)
-        await player.cycleSpeed()
-        #expect(storedSpeed(defaults) == 1.5)
-        await player.cycleSpeed()
-        #expect(storedSpeed(defaults) == 2)
-        await player.cycleSpeed()
-        #expect(storedSpeed(defaults) == 1)
+        await player.togglePlay(Recording(duration: 4, url: second))
+        #expect(await player.currentRate == 1)
         #expect(await publishedSpeed(player, until: 1) == 1)
+
+        await player.togglePlay(Recording(duration: 4, url: first))
+        #expect(await player.currentRate == 2)
+        #expect(await publishedSpeed(player, until: 2) == 2)
+        await player.pause()
+
+        // only in memory: another player (another chat, or the app opened again) starts at 1x
+        let other = RecordingPlayer()
+        await other.togglePlay(Recording(duration: 4, url: first))
+        #expect(await other.currentRate == 1)
+        await other.pause()
+    }
+
+    @Test func threeCyclesGoBackToNormal() async throws {
+        let url = try makeWav(seconds: 4)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let player = RecordingPlayer()
+        await player.togglePlay(Recording(duration: 4, url: url))
+        for expected: Float in [1.5, 2, 1] {
+            await player.cycleSpeed()
+            #expect(await player.currentRate == expected)
+        }
+        await player.pause()
     }
 
     @Test func changingTheSpeedWhilePausedDoesNotStartThePlayback() async throws {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
         let url = try makeWav(seconds: 4)
         defer { try? FileManager.default.removeItem(at: url) }
-        let player = RecordingPlayer(remembersSpeed: true, defaults: defaults)
+        let player = RecordingPlayer()
         let recording = Recording(duration: 4, waveformSamples: [0.5], url: url)
         await player.togglePlay(recording)
         await player.pause()
@@ -141,15 +121,13 @@ import AVFoundation
 
     // the balloon goes back to the start at the end, stays there, and the audio can be played again with the same speed
     @Test func theEndResetsTheProgressAndTheAudioPlaysAgain() async throws {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(2.0, forKey: RecordingPlayer.speedDefaultsKey)
         let url = try makeWav(seconds: 1.5)
         defer { try? FileManager.default.removeItem(at: url) }
-        let player = RecordingPlayer(remembersSpeed: true, defaults: defaults)
+        let player = RecordingPlayer()
         let recording = Recording(duration: 1.5, waveformSamples: [0.5], url: url)
-        #expect(await reaches(player) { $0.speed == 2 })
         await player.togglePlay(recording)
+        await player.cycleSpeed()
+        await player.cycleSpeed()
         #expect(await reaches(player) { $0.playing && $0.progress > 0 })
         #expect(await reaches(player) { !$0.playing && $0.progress == 0 })
         try await Task.sleep(nanoseconds: 400_000_000)
@@ -171,14 +149,56 @@ import AVFoundation
     }
 
     @Test func changingTheSpeedWhilePlayingChangesTheRate() async throws {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
         let url = try makeWav(seconds: 4)
         defer { try? FileManager.default.removeItem(at: url) }
-        let player = RecordingPlayer(remembersSpeed: true, defaults: defaults)
+        let player = RecordingPlayer()
         let recording = Recording(duration: 4, waveformSamples: [0.5], url: url)
         await player.togglePlay(recording)
         await player.cycleSpeed()
+        #expect(await player.currentRate == 1.5)
+        await player.pause()
+    }
+
+    // MARK: - the line of the audio (AudioTimeline)
+
+    @Test func touchOnTheLineBecomesProgress() {
+        // the center of the 12 pt dot goes from 6 to 206 on a line of 212
+        #expect(AudioTimeline.progress(at: 6, width: 212) == 0)
+        #expect(AudioTimeline.progress(at: 106, width: 212) == 0.5)
+        #expect(AudioTimeline.progress(at: 206, width: 212) == 1)
+        #expect(AudioTimeline.progress(at: -50, width: 212) == 0)
+        #expect(AudioTimeline.progress(at: 900, width: 212) == 1)
+        #expect(AudioTimeline.progress(at: 5, width: 0) == 0)
+    }
+
+    @Test func progressOfTheLineIsAlwaysValid() {
+        #expect(AudioTimeline.clamped(.nan) == 0)
+        #expect(AudioTimeline.clamped(.infinity) == 0)
+        #expect(AudioTimeline.clamped(-0.1) == 0)
+        #expect(AudioTimeline.clamped(1.2) == 1)
+        #expect(AudioTimeline.clamped(0.4) == 0.4)
+    }
+
+    @Test func goalTimePrefersTheLengthOfTheFile() {
+        #expect(RecordingPlayer.goalTime(progress: 0.5, itemDuration: 10, recordingDuration: 0) == 5)
+        #expect(RecordingPlayer.goalTime(progress: 0.5, itemDuration: .nan, recordingDuration: 8) == 4)
+        #expect(RecordingPlayer.goalTime(progress: 0.5, itemDuration: nil, recordingDuration: 8) == 4)
+        #expect(RecordingPlayer.goalTime(progress: 1, itemDuration: 10, recordingDuration: 10) == 9.75)
+        #expect(RecordingPlayer.goalTime(progress: 1, itemDuration: 0.1, recordingDuration: 0) == 0)
+    }
+
+    @Test func seekKeepsTheSpeedAndShowsTheNewPlace() async throws {
+        let url = try makeWav(seconds: 20)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let player = RecordingPlayer()
+        let recording = Recording(duration: 20, url: url)
+        await player.play(recording)
+        await player.cycleSpeed()
+        try await Task.sleep(nanoseconds: 500_000_000)
+        await player.seek(with: recording, to: 0.5)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let progress = await MainActor.run { player.progress }
+        #expect(progress >= 0.5 && progress < 0.7)
         #expect(await player.currentRate == 1.5)
         await player.pause()
     }

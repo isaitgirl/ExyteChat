@@ -247,6 +247,11 @@ private struct SidewaysPanGesture: UIGestureRecognizerRepresentable {
             return velocity.x > 0 && velocity.x > abs(velocity.y) * 1.5 && startX > 24
         }
 
+        /// a drag that starts on the line of an audio message moves its dot
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            !(touch.view is AudioTimelineTouchView)
+        }
+
         func gestureRecognizer(
             _ gestureRecognizer: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer

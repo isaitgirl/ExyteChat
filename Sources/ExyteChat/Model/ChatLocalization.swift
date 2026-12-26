@@ -52,6 +52,9 @@ public struct ChatLocalization: Hashable {
     // isaCloud: accessibility label of the button that changes the playback speed of an audio message (1x, 1.5x, 2x)
     /// Label of the playback speed button of an audio message, e.g. "Playback speed"
     public var playbackSpeedText: String
+    // isaCloud: accessibility label of the line that shows how far an audio message is
+    /// Label of the playback line of an audio message, e.g. "Playback position"
+    public var playbackPositionText: String
 
     public init(
         inputPlaceholder: String,
@@ -85,7 +88,8 @@ public struct ChatLocalization: Hashable {
         addReactionText: String = String(localized: "Add reaction"),
         replyCardLabelFormat: String = String(localized: "Reply to %@: %@"),
         replyCardLabelNoAuthorFormat: String = String(localized: "Quote: %@"),
-        playbackSpeedText: String = String(localized: "Playback speed")
+        playbackSpeedText: String = String(localized: "Playback speed"),
+        playbackPositionText: String = String(localized: "Playback position")
     ) {
         self.inputPlaceholder = inputPlaceholder
         self.signatureText = signatureText
@@ -119,6 +123,7 @@ public struct ChatLocalization: Hashable {
         self.replyCardLabelFormat = replyCardLabelFormat
         self.replyCardLabelNoAuthorFormat = replyCardLabelNoAuthorFormat
         self.playbackSpeedText = playbackSpeedText
+        self.playbackPositionText = playbackPositionText
     }
 
    public static var defaultLocalization: ChatLocalization {
@@ -154,7 +159,8 @@ public struct ChatLocalization: Hashable {
             addReactionText: String(localized: "Add reaction"),
             replyCardLabelFormat: String(localized: "Reply to %@: %@"),
             replyCardLabelNoAuthorFormat: String(localized: "Quote: %@"),
-            playbackSpeedText: String(localized: "Playback speed")
+            playbackSpeedText: String(localized: "Playback speed"),
+            playbackPositionText: String(localized: "Playback position")
         )
     }
 }

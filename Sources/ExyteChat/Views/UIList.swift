@@ -617,6 +617,10 @@ struct UIList<MessageContent: View>: UIViewRepresentable {
         // isaCloud: wake the haptic engine at touch down, otherwise the first vibration comes late
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             if gestureRecognizer is UILongPressGestureRecognizer {
+                // isaCloud: holding the dot of an audio message moves it, it does not open the menu
+                if touch.view is AudioTimelineTouchView {
+                    return false
+                }
                 impactGenerator.prepare()
             }
             return true

@@ -34,7 +34,7 @@ final class ChatViewModel: ObservableObject {
     
     let inputFieldId = UUID()
     // isaCloud: the speed of the audio messages is remembered between chats (the preview of the recording keeps 1x)
-    let messageRecordingPlayer = RecordingPlayer(remembersSpeed: true)
+    let messageRecordingPlayer = RecordingPlayer()
 
     var didSendMessage: (DraftMessage) -> Void = {_ in }
     var didUpdateAttachmentStatus: (AttachmentUploadUpdate) -> Void = { _ in }

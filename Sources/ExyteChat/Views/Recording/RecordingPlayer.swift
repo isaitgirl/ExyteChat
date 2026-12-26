@@ -13,8 +13,6 @@ final actor RecordingPlayer: ObservableObject {
 
     // isaCloud: the playback speeds of an audio message, in the order the button cycles through them
     static let speeds: [Double] = [1, 1.5, 2]
-    // isaCloud: the speed is remembered between chats under this key (only for the player of the chat messages)
-    static let speedDefaultsKey = "isaCloud.chat.audioPlaybackSpeed"
 
     // isaCloud: the speed after the given one; an unknown speed goes back to 1x
     static func nextSpeed(after speed: Double) -> Double {
@@ -22,18 +20,12 @@ final actor RecordingPlayer: ObservableObject {
         return speeds[(index + 1) % speeds.count]
     }
 
-    // isaCloud: the speed saved in the defaults; a missing or unknown value is 1x
-    static func storedSpeed(in defaults: UserDefaults) -> Double {
-        guard let value = defaults.object(forKey: speedDefaultsKey) as? Double, speeds.contains(value) else { return 1 }
-        return value
-    }
-
     @MainActor @Published var playing = false
     @MainActor @Published var currentURL: URL? = nil
     @MainActor @Published var duration: Double = 0.0
     @MainActor @Published var secondsLeft: Double = 0.0
     @MainActor @Published var progress: Double = 0.0
-    // isaCloud: the speed shown on the button; the real value is kept by the actor (speedValue)
+    // isaCloud: the speed of the current audio, shown on the button; the real value is kept by the actor (speedValue)
     @MainActor @Published var speed: Double = 1
 
     @MainActor let didPlayTillEnd = PassthroughSubject<Void, Never>()
@@ -45,8 +37,11 @@ final actor RecordingPlayer: ObservableObject {
         didSet {
             let newRecording = recording
             internalPlaying = false
+            // isaCloud: together with the audio, so its button never shows the speed of the previous one
+            let newSpeed = speedValue
             Task { @MainActor in
                 self.progress = 0
+                self.speed = newSpeed
                 if let r = newRecording {
                     self.currentURL = r.url
                     self.duration = r.duration
@@ -72,19 +67,14 @@ final actor RecordingPlayer: ObservableObject {
     private var player: AVPlayer?
     private var timeObserver: Any?
 
-    // isaCloud: the real speed of the player; without remembersSpeed it is always 1x and the defaults are not touched
-    private let remembersSpeed: Bool
-    private let defaults: UserDefaults
-    private var speedValue: Double
+    // isaCloud: the speed chosen for each audio, only in memory: it is not shared with the other audios, and leaving the chat
+    // forgets it. An audio that is not here plays at 1x
+    private var chosenSpeeds: [URL: Double] = [:]
+    private var speedValue: Double {
+        recording?.url.flatMap { chosenSpeeds[$0] } ?? 1
+    }
 
-    init(remembersSpeed: Bool = false, defaults: UserDefaults = .standard) {
-        self.remembersSpeed = remembersSpeed
-        self.defaults = defaults
-        self.speedValue = remembersSpeed ? Self.storedSpeed(in: defaults) : 1
-        let initialSpeed = speedValue
-        Task { @MainActor [weak self] in
-            self?.speed = initialSpeed
-        }
+    init() {
         try? audioSession.setCategory(.playback)
         try? audioSession.overrideOutputAudioPort(.speaker)
     }
@@ -92,10 +82,8 @@ final actor RecordingPlayer: ObservableObject {
     // isaCloud: the button of the audio message goes to the next speed; while playing the change is immediate,
     // while paused only the default rate changes (a rate other than 0 would start the audio)
     func cycleSpeed() {
-        speedValue = Self.nextSpeed(after: speedValue)
-        if remembersSpeed {
-            defaults.set(speedValue, forKey: Self.speedDefaultsKey)
-        }
+        guard let url = recording?.url else { return }
+        chosenSpeeds[url] = Self.nextSpeed(after: speedValue)
         player?.defaultRate = Float(speedValue)
         if internalPlaying {
             player?.rate = Float(speedValue)
@@ -128,9 +116,25 @@ final actor RecordingPlayer: ObservableObject {
         internalPlaying ? pause() : play()
     }
 
-    func seek(with recording: Recording, to progress: Double) {
-        let goalTime = recording.duration * progress
-        if self.recording == nil {
+    // isaCloud: the time to seek to. The length of the file wins over the one of the message, which may be missing (0), and
+    // the goal stays a little before the end: starting the player at the very end would never tell that the audio ended
+    static func goalTime(progress: Double, itemDuration: Double?, recordingDuration: Double) -> Double {
+        var total = recordingDuration
+        if let itemDuration, itemDuration.isFinite, itemDuration > 0 {
+            total = itemDuration
+        }
+        return min(max(total * progress, 0), max(total - 0.25, 0))
+    }
+
+    func seek(with recording: Recording, to progress: Double) async {
+        // isaCloud: the player may still have another audio, whose length must not be used
+        let isCurrent = self.recording?.url == recording.url
+        let goalTime = Self.goalTime(
+            progress: progress,
+            itemDuration: isCurrent ? player?.currentItem?.duration.seconds : nil,
+            recordingDuration: recording.duration
+        )
+        if !isCurrent {
             setupPlayer(for: recording)
             Task {
                 try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
@@ -139,7 +143,11 @@ final actor RecordingPlayer: ObservableObject {
             }
             return
         }
-        player?.seek(to: CMTime(seconds: goalTime, preferredTimescale: 10))
+        // isaCloud: wait for the seek and show the new place at once, so the dot does not go back for a moment
+        await player?.seek(to: CMTime(seconds: goalTime, preferredTimescale: 600))
+        await MainActor.run {
+            self.progress = progress
+        }
         if !internalPlaying {
             play()
         }
@@ -160,16 +168,10 @@ final actor RecordingPlayer: ObservableObject {
 
     private func play() {
         try? audioSession.setActive(true)
-        // isaCloud: another chat may have changed the speed meanwhile, so it is read again on every start
-        if remembersSpeed {
-            speedValue = Self.storedSpeed(in: defaults)
-        }
         player?.defaultRate = Float(speedValue)
         player?.play()
         internalPlaying = true
-        let newSpeed = speedValue
         Task { @MainActor in
-            self.speed = newSpeed
             self.playbackEnded = false
         }
         NotificationCenter.default.post(name: .chatAudioIsPlaying, object: self)

@@ -75,9 +75,23 @@ struct RecordWaveformWithButtons: View {
             }
             
             VStack(alignment: .leading, spacing: 5) {
-                RecordWaveformPlaying(samples: recording.waveformSamples, progress: isStarted ? recordPlayer.progress : 0, color: colorWaveform, addExtraDots: false) { progress in
-                    Task {
+                // isaCloud: without samples the waveform would be an empty space, so a line shows the progress
+                if recording.waveformSamples.isEmpty {
+                    AudioTimeline(
+                        progress: isStarted ? recordPlayer.progress : 0,
+                        isPlaying: isPlaying,
+                        isInteractive: isStarted,
+                        speed: recordPlayer.speed,
+                        color: colorWaveform,
+                        accessibilityText: localization.playbackPositionText
+                    ) { progress in
                         await recordPlayer.seek(with: recording, to: progress)
+                    }
+                } else {
+                    RecordWaveformPlaying(samples: recording.waveformSamples, progress: isStarted ? recordPlayer.progress : 0, color: colorWaveform, addExtraDots: false) { progress in
+                        Task {
+                            await recordPlayer.seek(with: recording, to: progress)
+                        }
                     }
                 }
                 HStack(spacing: 8) {
